@@ -44,11 +44,43 @@ namespace HandControl
             for (int i = 1; i < NF; i++)
             {
                 double z = (v[i] - Mean[i]) / Std[i];
+                if (i >= HeadFrom)
+                {
+                    // the head is turned right away from how it sat during the calibration: the eye numbers
+                    // are not to be trusted from that angle, so say nothing rather than something wrong
+                    if (Math.Abs(v[i] - Mean[i]) > HeadFar[i - HeadFrom]) return false;
+                }
+                else if (z > 3.5) z = 3.5;       // eyes further out than the dots ever took them: the edge of
+                else if (z < -3.5) z = -3.5;     // the screen or beyond, but never a wild guess
                 x += Wx[i] * z; y += Wy[i] * z;
             }
             if (double.IsNaN(x) || double.IsNaN(y) || double.IsInfinity(x) || double.IsInfinity(y)) return false;
             nx = x; ny = y;
             return true;
+        }
+
+        // ---- what a head can do
+        // During the dots the head hardly moves, least of all up and down, so the dots alone cannot teach
+        // how much a nod shifts a look. Left to itself the fit then reads a tiny nod as a big look down
+        // (it happened on 25 December 2026: every nod threw the pointer to the bottom of the screen).
+        // So a turn or a nod is never allowed to count for more than a head physically can:
+        // "turn" and "nod" are how far the nose sits off the middle of the face, about half the sine of the
+        // angle, and a screen an arm's length away is roughly one radian wide and half a radian high.
+        const int HeadFrom = 5;                                            // the head numbers start here: turn, nod
+        static readonly double[] CapX = { 0, 0, 0, 0, 0, 2.5, 1.5 };       // screen widths per unit of turn / nod, at most
+        static readonly double[] CapY = { 0, 0, 0, 0, 0, 1.5, 4.0 };       // screen heights per unit of turn / nod, at most
+        static readonly double[] HeadFar = { 0.30, 0.25 };                 // further than this from the calibration pose: do not guess
+        public int Limited;                                                // how many head weights had to be held back
+
+        void LimitHead()
+        {
+            Limited = 0;
+            for (int i = HeadFrom; i < NF; i++)
+            {
+                double lx = CapX[i] * Std[i], ly = CapY[i] * Std[i];
+                if (Math.Abs(Wx[i]) > lx) { Wx[i] = Wx[i] > 0 ? lx : -lx; Limited++; }
+                if (Math.Abs(Wy[i]) > ly) { Wy[i] = Wy[i] > 0 ? ly : -ly; Limited++; }
+            }
         }
 
         // The steadiness circle: looks that land inside it count as "the same place". In screen widths.
@@ -119,6 +151,35 @@ namespace HandControl
             return true;
         }
 
+        // The same fit, with the head held to what a head can do (see CapX / CapY): where a turn or a nod
+        // came out counting for too much, it is fixed at the limit and the eye numbers are fitted again around it.
+        static bool FitHeld(List<double[]> z, List<double> t, List<int> point, int leaveOut, double lambda, double[] w, double[] std, double[] cap)
+        {
+            if (!FitOne(z, t, point, leaveOut, lambda, w)) return false;
+            double[] hold = new double[NF]; bool any = false;
+            for (int i = HeadFrom; i < NF; i++)
+            {
+                double lim = cap[i] * std[i];
+                if (Math.Abs(w[i]) > lim) { hold[i] = w[i] > 0 ? lim : -lim; if (hold[i] == 0) hold[i] = 1e-12; any = true; }
+            }
+            if (!any) return true;
+            List<double[]> z2 = new List<double[]>(z.Count); List<double> t2 = new List<double>(z.Count);
+            for (int s = 0; s < z.Count; s++)
+            {
+                double[] v = (double[])z[s].Clone(); double tt = t[s];
+                for (int i = HeadFrom; i < NF; i++) if (hold[i] != 0) { tt -= hold[i] * v[i]; v[i] = 0; }
+                z2.Add(v); t2.Add(tt);
+            }
+            if (!FitOne(z2, t2, point, leaveOut, lambda, w)) return false;
+            for (int i = HeadFrom; i < NF; i++)
+            {
+                if (hold[i] != 0) { w[i] = hold[i]; continue; }
+                double lim = cap[i] * std[i];                    // the other head number may have grown to make up for it
+                if (w[i] > lim) w[i] = lim; else if (w[i] < -lim) w[i] = -lim;
+            }
+            return true;
+        }
+
         static double Dot(double[] w, double[] v) { double s = 0; for (int i = 0; i < NF; i++) s += w[i] * v[i]; return s; }
 
         // Returns null when there is too little to learn from.
@@ -162,7 +223,7 @@ namespace HandControl
                 Dictionary<int, double> miss = new Dictionary<int, double>();
                 foreach (int p in points)
                 {
-                    if (!FitOne(z, tx, pt, p, l, wx) || !FitOne(z, ty, pt, p, l, wy)) { ok = false; break; }
+                    if (!FitHeld(z, tx, pt, p, l, wx, m.Std, CapX) || !FitHeld(z, ty, pt, p, l, wy, m.Std, CapY)) { ok = false; break; }
                     // judge by the middle of each dot's guesses: that is what a steady look will give
                     double sx = 0, sy = 0; int k = 0; double txp = 0, typ = 0;
                     for (int s = 0; s < n; s++)
@@ -183,7 +244,7 @@ namespace HandControl
                 }
             }
             if (bestScore == double.MaxValue) return null;
-            if (!FitOne(z, tx, pt, -1, bestL, wx) || !FitOne(z, ty, pt, -1, bestL, wy)) return null;
+            if (!FitHeld(z, tx, pt, -1, bestL, wx, m.Std, CapX) || !FitHeld(z, ty, pt, -1, bestL, wy, m.Std, CapY)) return null;
             Array.Copy(wx, m.Wx, NF); Array.Copy(wy, m.Wy, NF);
             m.ErrX = bestEx; m.ErrY = bestEy;
             m.Points = points.Count; m.Samples = n;
@@ -260,6 +321,7 @@ namespace HandControl
                 }
                 for (int i = 0; i < NF; i++) if (m.Std[i] == 0 || double.IsNaN(m.Std[i])) m.Std[i] = 1;
                 m.Valid = wx && wy && mean && std;
+                if (m.Valid) m.LimitHead();      // a calibration from before the limit existed is held to it when read
                 return m.Valid ? m : null;
             }
             catch { return null; }

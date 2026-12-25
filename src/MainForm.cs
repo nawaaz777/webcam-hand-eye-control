@@ -439,7 +439,7 @@ namespace HandControl
             if (!ReferenceEquals(head.Gaze.Model, use))
             {
                 head.Gaze.Model = use; head.Gaze.Reset();
-                Log.Write(use != null ? "EYES calibrated (" + use.When + ", " + CalibView.Quality(use).ToLowerInvariant() + " fit, miss " + D(use.ErrX) + " across " + D(use.ErrY) + " down)"
+                Log.Write(use != null ? "EYES calibrated (" + use.When + ", " + CalibView.Quality(use).ToLowerInvariant() + " fit, miss " + D(use.ErrX) + " across " + D(use.ErrY) + " down" + (use.Limited > 0 ? ", head nod held to what a head can do" : "") + ")"
                                       : gazeModel != null ? "EYES calibration is for another camera (" + gazeModel.Camera + "): not used" : "EYES not calibrated");
             }
             UpdateHeadMenu();

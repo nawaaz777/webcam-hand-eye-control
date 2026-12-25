@@ -39,8 +39,8 @@ namespace HandControl
             f.Bh = 0.9 * ex + Noise(0.04);
             f.Up = 0.10 + 0.8 * Math.Max(0, -ey) + Noise(0.02);
             f.Down = 0.25 + 0.8 * Math.Max(0, ey) + Noise(0.02);
-            f.Yaw = 0.010 + 0.16 * hx + Noise(0.002);
-            f.Pitch = 0.060 + 0.12 * hy + Noise(0.002);
+            f.Yaw = 0.010 + 0.55 * hx + Noise(0.002);
+            f.Pitch = 0.060 + 0.25 * hy + Noise(0.002);
             f.Blink = Blink >= 0 ? Blink + Noise(0.01) : OpenBlink(ty) + Noise(0.02);
             f.Jaw = Jaw;
             return f;
