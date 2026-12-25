@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hand Control</title>
+<style>
+  :root {
+    --surface: #1c1c1e; --raised: #2c2c2e; --line: rgba(255,255,255,.09);
+    --ink: #f5f5f7; --ink2: rgba(235,235,245,.62); --ink3: rgba(235,235,245,.36);
+    --green: #30d158; --blue: #0a84ff; --orange: #ff9f0a; --red: #ff453a; --grey: #8e8e93;
+  }
+  html, body { margin: 0; height: 100%; background: var(--surface); color: var(--ink); font: 13px/1.4 "Segoe UI", sans-serif; overflow: hidden; user-select: none; }
+  #wrap { display: flex; flex-direction: column; height: 100%; }
+  #stage { position: relative; flex: 1 1 auto; min-height: 0; background: #000; }
+  #c { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #big { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-size: 15px; color: var(--ink2); padding: 0 28px; }
+  .pill { position: absolute; top: 12px; height: 28px; padding: 0 12px 0 11px; border-radius: 14px; display: flex; align-items: center;
+          background: rgba(28,28,30,.72); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+          box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 4px 14px rgba(0,0,0,.28); font-weight: 600; font-size: 12.5px; }
+  #chip { left: 12px; }
+  #dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--grey); box-shadow: 0 0 0 2.5px rgba(142,142,147,.22); transition: background .2s, box-shadow .2s; }
+  #note { right: 12px; display: none; color: var(--ink); }
+  #bar { flex: 0 0 auto; padding: 10px 14px 12px; background: var(--surface); border-top: 1px solid var(--line); }
+  #line { color: var(--ink2); font-size: 12px; min-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  #help { margin: 9px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 18px; font-size: 12px; }
+  #help div { display: flex; gap: 8px; min-width: 0; }
+  #help b { flex: 0 0 96px; color: var(--ink); font-weight: 600; }
+  #help span { color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #foot { margin-top: 9px; color: var(--ink3); font-size: 11.5px; }
+  #btns { margin-top: 10px; display: flex; gap: 8px; }
+  button { font: inherit; font-weight: 600; color: #fff; background: var(--blue); border: 0; border-radius: 7px; height: 28px; padding: 0 14px; cursor: pointer; transition: filter .12s; }
+  button.plain { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  button:hover { filter: brightness(1.1); }
+  button:active { filter: brightness(.92); }
+  button:focus-visible { outline: 2px solid rgba(10,132,255,.6); outline-offset: 2px; }
+  video { display: none; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c" width="640" height="480"></canvas>
+    <div id="big">Starting…</div>
+    <div id="chip" class="pill"><span id="dot"></span><span id="state">Starting</span></div>
+    <div id="note" class="pill"></div>
+  </div>
+  <div id="bar">
+    <div id="line">&nbsp;</div>
+    <div id="help">
+      <div><b>Open hand</b><span>Start</span></div>
+      <div><b>Look</b><span>Pointer goes where you look</span></div>
+      <div><b>Point</b><span>Move the pointer</span></div>
+      <div><b>Turn your head</b><span>Fine-tune the pointer</span></div>
+      <div><b>Pinch</b><span>Click, hold to drag</span></div>
+      <div><b>Long blink</b><span>Click</span></div>
+      <div><b>Two fingers</b><span>Scroll</span></div>
+      <div><b>Open mouth wide</b><span>Head and eyes on or off</span></div>
+    </div>
+    <div id="foot">The mouse or Esc always takes over. The picture stays on this PC and is never saved.</div>
+    <div id="btns">
+      <button id="toggle">Pause</button>
+      <button id="hide" class="plain">Hide Window</button>
+    </div>
+  </div>
+</div>
+<video id="v" playsinline muted></video>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# Built program (rebuild with build.cmd, or take it from a release)
+HandControl.exe
+
+# Made on each PC when the app runs: personal settings, the eye calibration, logs, the browser engine's own data
+settings.ini
+gaze.ini
+error.log
+*.log
+browser-data/
+
+# Sample photos used only by the developer check (--test-images); not ours to republish
+web/test/
