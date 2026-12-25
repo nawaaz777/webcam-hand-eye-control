@@ -119,6 +119,35 @@ camera, change how you sit, or it starts landing off; it only holds for the came
 Turn it off with tray icon > Pointer Follows Your Eyes (or `EyePointer=off`); the head pointer then
 works alone, as below.
 
+### Aiming for what you meant
+
+A phone keyboard does not take your finger at face value: it works out which key you most likely
+meant. Hand Control does the same for the eyes and for blink and dwell clicks.
+
+- **Where the eyes land.** When your eyes rest somewhere, Hand Control asks Windows what can be pressed
+  around that place (buttons, links, tabs, tick boxes, menu items, list rows, desktop icons, typing
+  boxes, and Our Dock). Each is scored by how close it is, measured in "typical misses" of your own
+  calibration, and by how pressable it is; things you pressed earlier in this run count a little more.
+  The pointer lands on the middle of the winner. With nothing near enough it lands on the look itself,
+  as before. The head still fine-tunes afterwards, and the same look does not pull the pointer back.
+- **Where a click lands.** If a blink or dwell click falls on empty space just beside something
+  pressable (within about 70 pixels on this screen), the pointer hops onto it first, so the click is not
+  wasted. A click that is already on a button, on text or in a typing box is never moved.
+
+Good to know:
+
+- It makes the pointer land *on something*; it cannot know which of two things you meant when they are
+  closer together than your calibration is accurate. With a "Rough" fit the first landing is often a
+  neighbour, and a small head movement finishes it. A sharper calibration makes it land right more often.
+- It only knows what Windows can describe. Pictures, maps, videos, games and some apps that draw
+  everything themselves (Our Notch among them) offer nothing to aim at, so there the pointer behaves as before.
+- Asking takes Windows a fifth to a third of a second, on a thread of its own, so the pointer never
+  waits on it for long: if no answer comes in time the pointer goes to the look itself.
+- Only positions and kinds of things are used. Their names are never stored, shown or written to the log.
+- The first time it asks a browser, the browser may switch on its accessibility support, which can make
+  very heavy pages a little slower.
+- Switch either part off with `EyeSnap=off` or `ClickSnap=off`.
+
 ### Head, blinks and looks
 
 | Do this | What happens |
@@ -208,13 +237,15 @@ Control and start it again.
 | `SwipeDistance`, `PushGrow` | How big a swipe and a push must be. |
 | `NotchTabs` | How many pages Our Notch has (8). Change it if the notch gains or loses a page. |
 | `Hotkey` | `off` frees Ctrl + Alt + H, Ctrl + Alt + J and Ctrl + Alt + K. |
-| `EyePointer`, `EyeJump`, `EyeDwellMs` | `EyePointer=off` stops the eyes moving the pointer. `EyeJump` (0.10) is how far from the pointer you must look before it jumps, as a share of the screen's width; raise it if it jumps too readily. `EyeDwellMs` (350) is how long the eyes must rest first. |
+| `EyePointer`, `EyeJump`, `EyeDwellMs` | `EyePointer=off` stops the eyes moving the pointer. `EyeJump` (0.16) is how far from the pointer you must look before it jumps, as a share of the screen's width; raise it if it jumps too readily. `EyeDwellMs` (650) is how long the eyes must rest first. After a jump the eyes leave the pointer alone for about a second, and they never move it while your head is moving it. |
+| `EyeSnap`, `EyeSnapReach` | `EyeSnap=on` lands the eyes on the nearest thing that can be pressed. `EyeSnapReach` (1.2) is how far away it may be, in typical misses of your calibration; lower it (0.8) if the pointer is pulled onto things you were not looking at. |
+| `ClickSnap`, `ClickSnapReach` | `ClickSnap=on` gives a blink or dwell click that falls just beside a button to that button. `ClickSnapReach` (0.018) is how close, as a share of the screen's width. Set `ClickSnap=off` if you often click empty space next to buttons on purpose. |
 | `HeadControl` | `off` = never look for a face. Also in the tray menu ("Head and eye control"). |
 | `HeadWake`, `HeadWakeMs`, `MouthOpen` | `mouth` = a wide-open mouth held for `HeadWakeMs` (600) turns the head pointer on and off; `off` = only Ctrl + Alt + J. `MouthOpen` (0.55) is how wide; raise it if talking sets it off. |
 | `HeadSpeed` | 1 = normal. Higher = the pointer travels further for the same head movement. |
 | `HeadClick`, `BlinkClose`, `BlinkClickMs`, `DwellMs` | `blink`, `dwell` (rest the pointer for `DwellMs`) or `off`. `BlinkClose` (0.55) is how shut the eyes must be; `BlinkClickMs` (400) is how long. |
 | `HeadPinchClick` | `on` = a pinch clicks where the head points. |
-| `LookZones`, `LookAmount`, `LookHoldMs` | Look up = notch, look down = dock. `LookAmount` (0.30) is how much further than normal the eyes must look; raise it if it fires by accident. |
+| `LookZones`, `LookAmount`, `LookHoldMs` | Look up = notch, look down = dock (only while the eye pointer is off or not calibrated: with it on, the pointer already goes where you look). `LookAmount` (0.30) is how much further than normal the eyes must look; raise it if it fires by accident. |
 
 ## What was tested, and what still needs your hand
 
@@ -246,6 +277,15 @@ Tested on this PC on 2026-12-25:
   blink clicks without a jump; nobody at the camera, skipped steps and Esc are handled. Together with
   the hand and head checks that is 99 of 99.
 - The face tracker gives eye-direction numbers for Google's three sample photos.
+- Aiming for what you meant, on a pretend PC: 17 checks. Of two keys side by side the nearer one wins
+  and the pointer goes to its middle; nothing near enough changes nothing; a key pressed often wins a
+  near-tie; resting the eyes near a button lands on the button; the head can step off it without being
+  pulled back; a slow or missing answer from Windows only costs a short wait; a blink-click 30 pixels
+  beside a button presses the button, and one on text, on a button already, or too far away is left alone.
+- Aiming, against real Windows (nothing clicked, pointer not moved): with an invisible test window
+  holding two buttons side by side, a place just under the left one picked the left one and a place just
+  under the right one picked the right one, and a place on text was left alone. On the real desktop it
+  found the desktop icons around a place in about a fifth of a second.
 
 Not tested, because they need a real hand or would have disturbed you:
 
@@ -254,6 +294,8 @@ Not tested, because they need a real hand or would have disturbed you:
   half minute the pointer jumped 9 times to where the eyes rested. Whether those jumps felt right, and
   whether the long blink clicked, has not been confirmed. A first attempt, with the eyes not on the
   dot, fitted no better than guessing; such a result is now refused.
+- **Aiming for what you meant, with your real eyes.** Whether landing on buttons feels right, and how
+  it behaves in the apps you use most (browser, Teams, Claude), has not been tried by anyone yet.
 - **Blink click, mouth on/off and look up/down with your real face.** The calibration now measures
   the blink and mouth levels on you; the "looking up" level is still a sensible guess.
 - **Changing camera while it runs** (plugging the webcam in or out).
@@ -303,7 +345,7 @@ finger") help: they should drop below 0.26 when you pinch and rise above 0.40 wh
 - **The notch pages go to the wrong page**: the notch has a different number of pages than `NotchTabs`.
 - **The head pointer does nothing / "Head control needs the face model"**: `web\models\face_landmarker.task` is missing.
 - **The eye pointer lands off, or jumps when you did not mean it**: calibrate again (`Ctrl + Alt + K`), sitting as you
-  normally do, with light on your face and not behind you. Still jumpy: raise `EyeJump` (0.15) or `EyeDwellMs` (500).
+  normally do, with light on your face and not behind you. Still jumpy: raise `EyeJump` (0.25) or `EyeDwellMs` (900).
 - **"Calibration didn't finish"**: your face was out of view or your eyes were hidden (glasses glare, looking down) for too many dots.
 - **Blinks do not click**: calibrate again and keep both eyes shut until the sound, or lower `BlinkClose` by hand. **It clicks when you blink normally**: raise `BlinkClickMs` (550).
 - **The head pointer turns on while you talk**: raise `MouthOpen` (0.7) or set `HeadWake=off`.
@@ -325,6 +367,10 @@ Quit it, then delete this folder. Nothing else was changed on the PC.
   (a small ridge regression, saved in `gaze.ini`), the "eyes are resting here" detector, and the
   calibration script. `src\Calib.cs` draws the calibration screen. `src\Look.cs` holds the colours, the
   icons, the status pill and the dark tray menu; `build.cmd` puts `src\app.ico` into the program.
+- `src\Targets.cs` is the aiming: `Aim.Pick` scores the pressable things near a place, and `TargetFinder`
+  asks Windows for them (UI Automation, on its own thread, at most about a third of a second a look-round).
+  `Head.cs` uses it where the eyes jump and in `AimClick`, through `IWorld.TargetsNear`.
+  `--targets-at X,Y <file>` writes what it finds around a screen place (counts, kinds and sizes, no names).
 - `--calibrate` starts the eye calibration in the running copy. `--render-calib <file.png>` draws the
   calibration screens, the icons and the pill into picture files (no camera) and rewrites `src\app.ico`.
 - `src\Engine.cs` holds the gesture rules; `src\Actions.cs` moves the pointer and looks at Our Notch,
