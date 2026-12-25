@@ -50,6 +50,22 @@ namespace HandControl
         public void NotchClose(double x, double y, bool have) { Calls.Add("close"); Open = false; }
         public void NotchTab(int dir) { Calls.Add("tab" + dir.ToString(CultureInfo.InvariantCulture)); }
         public void NotchPlayPause() { Calls.Add("playpause"); }
+
+        // made-up things to press
+        public readonly List<Target> Things = new List<Target>();
+        public int Late;                 // this many answers come back empty-handed first (the look-round is still going)
+        public bool OnText;              // the pointer is over text
+        public int Asked;
+        public TargetSet TargetsNear(double x, double y, double reachX, double reachY, double now, int waitMs)
+        {
+            Asked++;
+            if (Late > 0) { Late--; return null; }
+            TargetSet s = new TargetSet();
+            s.At = now; s.X = x; s.Y = y; s.ReachX = reachX; s.ReachY = reachY;
+            foreach (Target t in Things) { s.Items.Add(t); if (t.R.Contains(x, y)) s.Under = 1; }
+            if (s.Under == 0 && OnText) s.Under = 2;
+            return s;
+        }
     }
 
     internal static partial class SelfTest

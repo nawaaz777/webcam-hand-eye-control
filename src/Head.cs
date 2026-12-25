@@ -43,6 +43,12 @@ namespace HandControl
         public int EyeJumps;                             // how often the pointer went to where the eyes looked
         public bool EyesSteer { get { return cfg.EyePointer && Gaze.Ready; } }
         double eyeQuietUntil;
+        double headMovedAt = -1e9, headTravel;            // when the head last moved the pointer on purpose (the eyes then wait their turn)
+        // aiming for what was meant (Targets.cs)
+        public int EyeSnaps;                             // how often the eyes' landing place was moved onto something pressable
+        public int ClickFixes;                           // how often a press just beside something was given to it
+        readonly System.Collections.Generic.Dictionary<int, int> used = new System.Collections.Generic.Dictionary<int, int>();   // what was pressed, this run only
+        double handledFix = -1, snapWaitSince = -1;
 
         double px, py, pt; bool have;                    // last smoothed nose position
         double cx, cy; bool haveCursor;                  // where we hold the pointer
@@ -57,6 +63,9 @@ namespace HandControl
         // how far the pointer goes for a head movement of one face-width (in screen widths / heights)
         const double GainX = 3.0, GainY = 4.5;
         const double Slack = 0.002;                      // wobble allowance, in face-widths
+        const double EyeRestMs = 900;                    // after the eyes have moved the pointer they leave it alone this long
+        const double HeadFirstMs = 450;                  // ...and they never move it while the head is, or has just been, moving it
+        const double EyeFine = 0.7;                      // with the eyes doing the far moves, the head only aims: gentler, and steadier at rest
         const double BlinkStill = 0.06;                  // a clicking blink moves the nose less than this, in face-widths
         double shutX, shutY, shutMoved;
 
@@ -127,8 +136,44 @@ namespace HandControl
 
         public void OnPhysicalKey(double now) { typingUntil = now + cfg.TypingPauseMs; }
 
+        static double Clamp(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+        void Remember(Target t)
+        {
+            if (t == null || t.Key == 0) return;
+            int n; used.TryGetValue(t.Key, out n); used[t.Key] = n + 1;
+        }
+
+        // Have the place under the pointer looked at, so the answer is in by the time a press comes.
+        void PrimeClick(double now)
+        {
+            if (!cfg.ClickSnap || !haveCursor) return;
+            double reach = cfg.ClickSnapReach * world.Screen.W;
+            world.TargetsNear(cx, cy, reach, reach, now, 0);
+        }
+
+        // The phone-keyboard trick: a press that lands just beside something pressable was meant for it.
+        // On a button already, on text, or with nothing close: the press stays exactly where it is.
+        void AimClick(double now)
+        {
+            if (!cfg.ClickSnap || !haveCursor) return;
+            double reach = cfg.ClickSnapReach * world.Screen.W;
+            TargetSet near = world.TargetsNear(cx, cy, reach, reach, now, 120);
+            if (near == null || !near.Covers(cx, cy, now, 1500)) return;
+            foreach (Target t in near.Items) if (t.R.Contains(cx, cy)) { Remember(t); return; }
+            if (near.Under != 0) return;
+            double px, py;
+            Target best = Aim.Pick(near.Items, cx, cy, reach, reach, 1.0, used, 0, out px, out py);
+            if (best == null) return;
+            Log.Write("AIM press moved " + Math.Round(Math.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy))) + " px onto the nearest of " + near.Items.Count + " things");
+            cx = px; cy = py;
+            act.MoveTo(cx, cy, true);
+            ClickFixes++; Remember(best);
+        }
+
         void Click(double now, bool right)
         {
+            AimClick(now);
             if (right) act.RightClick(); else { act.LeftDown(); act.LeftUp(); }
             act.Note(right ? "Right click" : "Click");
             LastActionT = now;
@@ -192,6 +237,7 @@ namespace HandControl
             if (f.Blink >= cfg.BlinkClose)
             {
                 Gaze.Hold(now, 300);
+                if (cfg.HeadClick == "blink" && !LeftIsDown) PrimeClick(now);
                 if (!EyesClosed) { EyesClosed = true; closedSince = now; shutX = f.X; shutY = f.Y; shutMoved = 0; }
                 else if (f.W > 0.03)
                 {
@@ -216,7 +262,8 @@ namespace HandControl
             if (EyesClosed) { have = false; return; }
 
             // ---- learn how the eyes sit when looking at the screen (first second after waking)
-            if (!HaveBase)
+            // (not while the mouth is still open from turning it on: the eyes sit differently then)
+            if (!HaveBase && f.Jaw < cfg.MouthOpen * 0.6)
             {
                 if (baseStart < 0) baseStart = now;
                 baseUpSum += f.Up; baseDownSum += f.Down; baseN++;
@@ -233,17 +280,55 @@ namespace HandControl
                 // half-shut eyes make the eye numbers worthless: wait for them to open properly
                 if (f.Blink >= (Gaze.Model.OpenBlink + cfg.BlinkClose) / 2) Gaze.Hold(now, 200);
                 else Gaze.Add(f, now, s.W / s.H);
-                if (Gaze.HasFix && !LeftIsDown && now >= eyeQuietUntil && now - Gaze.FixSince >= cfg.EyeDwellMs)
+                if (!Gaze.HasFix) snapWaitSince = -1;
+                // one decision per look: once the pointer has gone to a look (or was already on the thing looked at),
+                // that same look does not move it again, so the head can step to a neighbour undisturbed
+                if (Gaze.HasFix && Gaze.FixSince != handledFix && !LeftIsDown && now >= eyeQuietUntil && now - headMovedAt >= HeadFirstMs)
                 {
                     double gx = s.L + Clamp01(Gaze.FixX) * (s.W - 1), gy = s.T + Clamp01(Gaze.FixY) * (s.H - 1);
                     double dx = (gx - cx) / s.W, dy = (gy - cy) / s.W;
                     double far = Math.Max(cfg.EyeJump, 1.3 * Gaze.Model.Radius(s.W / s.H));
-                    if (Math.Sqrt(dx * dx + dy * dy) >= far)
+                    if (Math.Sqrt(dx * dx + dy * dy) < far) snapWaitSince = -1;
+                    else
                     {
-                        cx = gx; cy = gy;
-                        act.MoveTo(cx, cy, false);
-                        eyeQuietUntil = now + 250; dwellSince = -1;
-                        EyeJumps++; LastActionT = now;
+                        // Which pressable thing near there is most likely meant? One "typical miss" of this
+                        // person's calibration is the yardstick, the way a phone keyboard sizes its keys' catch areas.
+                        bool due = now - Gaze.FixSince >= cfg.EyeDwellMs;
+                        TargetSet near = null; double missX = 1, missY = 1;
+                        if (cfg.EyeSnap)
+                        {
+                            missX = Clamp(Gaze.Model.ErrX, 0.02, 0.15) * s.W; missY = Clamp(Gaze.Model.ErrY, 0.02, 0.17) * s.H;
+                            near = world.TargetsNear(gx, gy, cfg.EyeSnapReach * missX, cfg.EyeSnapReach * missY, now, due ? 200 : 0);
+                            if (near != null && !near.Covers(gx, gy, now, 1200)) near = null;
+                        }
+                        if (due && cfg.EyeSnap && near == null && (snapWaitSince < 0 || now - snapWaitSince < 350))
+                        {
+                            if (snapWaitSince < 0) snapWaitSince = now;         // the answer is on its way: a moment more
+                        }
+                        else if (due)
+                        {
+                            snapWaitSince = -1; handledFix = Gaze.FixSince;
+                            double tx = gx, ty = gy; Target meant = null;
+                            if (near != null)
+                            {
+                                // never further than the pointer is allowed to sit from a look without being pulled back to it
+                                meant = Aim.Pick(near.Items, gx, gy, missX, missY, cfg.EyeSnapReach, used, 0.9 * far * s.W, out tx, out ty);
+                                if (meant == null) { tx = gx; ty = gy; }
+                            }
+                            if (meant != null && meant.R.Contains(cx, cy)) { /* the pointer is on it already */ }
+                            else
+                            {
+                                if (meant != null)
+                                {
+                                    EyeSnaps++;
+                                    Log.Write("AIM look moved " + Math.Round(Math.Sqrt((tx - gx) * (tx - gx) + (ty - gy) * (ty - gy))) + " px onto the likeliest of " + near.Items.Count + " things");
+                                }
+                                cx = tx; cy = ty;
+                                act.MoveTo(cx, cy, false);
+                                EyeJumps++;
+                            }
+                            eyeQuietUntil = now + EyeRestMs; dwellSince = -1; LastActionT = now;
+                        }
                     }
                 }
             }
@@ -255,7 +340,9 @@ namespace HandControl
                 double dt = Math.Max(0.02, (now - pt) / 1000.0);
                 // A little slack around where the nose last "was": wobble inside it moves nothing,
                 // but a slow, steady movement still gets through (that is what fine aiming needs).
-                double slackX = Slack * f.W, slackY = Slack * f.W * f.Aspect;
+                double fine = EyesSteer ? EyeFine : 1.0;
+                double slackX = Slack * f.W / fine, slackY = Slack * f.W * f.Aspect / fine;
+                headTravel *= Math.Exp(-dt / 0.35);
                 double ex = sx - px, ey = sy - py;
                 double mx = ex > slackX ? ex - slackX : (ex < -slackX ? ex + slackX : 0);
                 double my = ey > slackY ? ey - slackY : (ey < -slackY ? ey + slackY : 0);
@@ -264,7 +351,10 @@ namespace HandControl
                 double speed = Math.Sqrt(dxW * dxW + dyW * dyW) / dt;                   // face-widths a second
                 if ((mx != 0 || my != 0) && dt < 0.5)
                 {
-                    double g = (0.55 + 1.05 * Clamp01((speed - 0.05) / 0.55)) * cfg.HeadSpeed;   // slow = fine, fast = far
+                    double g = (0.55 + 1.05 * Clamp01((speed - 0.05) / 0.55)) * cfg.HeadSpeed * fine;   // slow = fine, fast = far
+                    double stepX = dxW * GainX * g, stepY = dyW * GainY * g * s.H / s.W;      // in screen widths
+                    headTravel += Math.Sqrt(stepX * stepX + stepY * stepY);
+                    if (headTravel > 0.02) headMovedAt = now;                                 // a real movement, not wobble
                     cx += dxW * s.W * GainX * g;
                     cy += dyW * s.H * GainY * g;
                     if (cx < s.L) cx = s.L; if (cx > s.R - 1) cx = s.R - 1;
@@ -279,10 +369,12 @@ namespace HandControl
             {
                 if (dwellSince < 0 || Math.Abs(cx - dwellX) > 45 || Math.Abs(cy - dwellY) > 45) { dwellX = cx; dwellY = cy; dwellSince = now; dwellFired = false; }
                 else if (!dwellFired && now - dwellSince >= cfg.DwellMs) { dwellFired = true; Click(now, false); }
+                else if (!dwellFired && now - dwellSince >= cfg.DwellMs * 0.5) PrimeClick(now);
             }
 
             // ---- a steady look up or down jumps to the notch or the dock
-            if (cfg.LookZones && HaveBase && now >= zoneQuietUntil && !LeftIsDown)
+            // (not while the eyes steer: the pointer already goes where they look, and this fired by accident)
+            if (cfg.LookZones && !EyesSteer && HaveBase && now >= zoneQuietUntil && !LeftIsDown)
             {
                 if (f.Up - BaseUp >= cfg.LookAmount) { if (upSince < 0) upSince = now; } else upSince = -1;
                 if (f.Down - BaseDown >= cfg.LookAmount) { if (downSince < 0) downSince = now; } else downSince = -1;

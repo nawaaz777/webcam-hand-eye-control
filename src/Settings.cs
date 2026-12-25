@@ -89,8 +89,12 @@ namespace HandControl
         public int LookHoldMs = 900;
         public bool AutoCalibrate = true;       // eyes not set up yet: start the calibration by itself once a face is in view
         public bool EyePointer = true;          // once the eyes are calibrated: the pointer goes where they rest
-        public double EyeJump = 0.10;           // ...when that is at least this far from the pointer (in screen widths)
-        public int EyeDwellMs = 350;            // ...and they have rested there this long
+        public double EyeJump = 0.16;           // ...when that is at least this far from the pointer (in screen widths)
+        public int EyeDwellMs = 650;            // ...and they have rested there this long
+        public bool EyeSnap = true;             // the eyes land on the nearest thing that can be pressed (button, link, tab), not on bare screen
+        public double EyeSnapReach = 1.2;       // ...if it is within this many "typical misses" of the calibration
+        public bool ClickSnap = true;           // a press just beside something pressable is given to it
+        public double ClickSnapReach = 0.018;   // ...if it is this close (in screen widths)
 
         // ---- this run only (command line)
         public string RenderCalib;              // testing: draw the calibration screens into this picture file and exit
@@ -230,6 +234,10 @@ namespace HandControl
                 case "autocalibrate": AutoCalibrate = OnOff(v, AutoCalibrate); break;
                 case "eyejump": EyeJump = Clamp(ParseD(v, EyeJump), 0.03, 0.6); break;
                 case "eyedwellms": EyeDwellMs = (int)Clamp(ParseInt(v, EyeDwellMs), 150, 3000); break;
+                case "eyesnap": EyeSnap = OnOff(v, EyeSnap); break;
+                case "eyesnapreach": EyeSnapReach = Clamp(ParseD(v, EyeSnapReach), 0.5, 3); break;
+                case "clicksnap": ClickSnap = OnOff(v, ClickSnap); break;
+                case "clicksnapreach": ClickSnapReach = Clamp(ParseD(v, ClickSnapReach), 0.004, 0.06); break;
             }
             if (PinchOpen < PinchClose + 0.05) PinchOpen = PinchClose + 0.05;
         }
@@ -295,6 +303,12 @@ namespace HandControl
             sb.AppendLine("AutoCalibrate=" + B(AutoCalibrate));
             sb.AppendLine("EyeJump=" + F(EyeJump));
             sb.AppendLine("EyeDwellMs=" + EyeDwellMs);
+            sb.AppendLine();
+            sb.AppendLine("# Aiming for what was meant, like a phone keyboard (README.md, \"Aiming\")");
+            sb.AppendLine("EyeSnap=" + B(EyeSnap));
+            sb.AppendLine("EyeSnapReach=" + F(EyeSnapReach));
+            sb.AppendLine("ClickSnap=" + B(ClickSnap));
+            sb.AppendLine("ClickSnapReach=" + F(ClickSnapReach));
             try { File.WriteAllText(path, sb.ToString(), Encoding.UTF8); } catch (Exception ex) { Log.Error("settings save", ex); }
         }
     }

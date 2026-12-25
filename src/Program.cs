@@ -34,6 +34,9 @@ namespace HandControl
             Log.ErrorFile = Path.Combine(dir, "error.log");
             try
             {
+                // testing: --targets-at X,Y file = what can be pressed around that place, written as counts and sizes (no names)
+                for (int i = 0; i + 2 < args.Length; i++)
+                    if (args[i].ToLowerInvariant() == "--targets-at") return TargetFinder.Report(args[i + 1], args[i + 2]);
                 foreach (string a in args)
                 {
                     string s = a.ToLowerInvariant();

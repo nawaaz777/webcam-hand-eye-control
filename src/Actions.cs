@@ -249,6 +249,33 @@ namespace HandControl
             return TaskbarY;
         }
 
+        // ---- what can be pressed near a place (Targets.cs does the asking, on its own thread)
+        TargetFinder finder; int lookupsLogged;
+
+        public TargetSet TargetsNear(double x, double y, double reachX, double reachY, double now, int waitMs)
+        {
+            if (finder == null) finder = new TargetFinder();
+            TargetSet have = finder.Near(x, y, reachX, reachY, now, waitMs);
+            if (have == null) return null;
+            if (finder.Lookups != lookupsLogged)
+            {
+                lookupsLogged = finder.Lookups;
+                Log.Write("TARGETS " + have.Items.Count + " things within " + Math.Round(have.ReachX) + "x" + Math.Round(have.ReachY) + " px, asked " + have.Probes + " places in " + Math.Round(have.TookMs) + " ms" +
+                          (finder.LastError.Length > 0 ? " (last error " + finder.LastError + ")" : ""));
+            }
+            // Our Dock draws its own icons, so Windows cannot name them: the whole panel counts as one long thing to press
+            RectD d;
+            if (!DockPanel(out d)) return have;
+            TargetSet with = new TargetSet();
+            with.At = have.At; with.X = have.X; with.Y = have.Y; with.ReachX = have.ReachX; with.ReachY = have.ReachY;
+            with.Under = d.Contains(have.X, have.Y) ? 1 : have.Under; with.TookMs = have.TookMs; with.Probes = have.Probes;
+            with.Items.AddRange(have.Items);
+            Target dock = new Target();
+            dock.R = d; dock.Key = 0x444F434B;
+            with.Items.Add(dock);
+            return with;
+        }
+
         bool FindNotch()
         {
             double now = Now;

@@ -1,6 +1,7 @@
 // Hand Control - checks of the eye pointer with made-up eyes: the calibration script, the learned map,
 // and how the pointer follows a look. Nothing real is moved or clicked, and no camera is used.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 
@@ -39,6 +40,8 @@ namespace HandControl
             f.Bh = 0.9 * ex + Noise(0.04);
             f.Up = 0.10 + 0.8 * Math.Max(0, -ey) + Noise(0.02);
             f.Down = 0.25 + 0.8 * Math.Max(0, ey) + Noise(0.02);
+            // "turn" and "nod" as a real head gives them: a head doing the whole look across a screen turns the
+            // nose about half the face's width off the middle (see GazeModel: what a head can do)
             f.Yaw = 0.010 + 0.55 * hx + Noise(0.002);
             f.Pitch = 0.060 + 0.25 * hy + Noise(0.002);
             f.Blink = Blink >= 0 ? Blink + Noise(0.01) : OpenBlink(ty) + Noise(0.02);
@@ -114,6 +117,21 @@ namespace HandControl
 
         static string P2(double v) { return (v * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%"; }
 
+        // Rests the pointer in the middle of the screen, puts a button `gap` pixels to its right, blinks,
+        // and says how far along the press landed (0 = where the pointer was).
+        static double PressBeside(GazeModel m, double blinkClose, double gap, bool onText, bool snap, bool onButton, out int fixes)
+        {
+            EyeRig k = new EyeRig(m); k.Cfg.BlinkClose = blinkClose; k.Cfg.ClickSnap = snap;
+            k.Head.Toggle(k.T); k.Look(0.5, 0.5, 1500);
+            double qx = k.Act.X, qy = k.Act.Y;
+            Target nb = new Target(); nb.R = new RectD(qx + gap, qy - 30, qx + gap + 120, qy + 30); nb.Key = 31; k.World.Things.Add(nb);
+            if (onButton) { Target ob = new Target(); ob.R = new RectD(qx - 20, qy - 20, qx + 20, qy + 20); ob.Key = 32; k.World.Things.Add(ob); }
+            k.World.OnText = onText;
+            k.Who.Blink = 0.9; k.Run(600); k.Who.Blink = -1; k.Run(700);
+            fixes = k.Head.ClickFixes;
+            return k.Act.Count("down@") == 1 ? k.Act.X - qx : double.NaN;
+        }
+
         static void EyeTests()
         {
             // ---- the calibration itself
@@ -158,6 +176,23 @@ namespace HandControl
                 m.Estimate(ff, out x1, out y1);
                 bool ok = back != null && back.Estimate(ff, out x2, out y2) && Math.Abs(x1 - x2) < 1e-9 && Math.Abs(y1 - y2) < 1e-9 && back.Camera == "Made-up camera";
                 Check("what was learned survives being saved and read back", ok, null);
+
+                // A calibration that read a tiny nod as a big look down (as the first real one did):
+                // when it is read back, the nod is held to what a head can do.
+                double keepNod = m.Wy[6]; m.Wy[6] = 12 * m.Std[6]; m.Save(tmp); m.Wy[6] = keepNod;
+                GazeModel old = GazeModel.Load(tmp);
+                FaceFrame nodA = new MadeUpEyes().Face(0, 0.5, 0.5), nodB = new MadeUpEyes().Face(0, 0.5, 0.5);
+                nodB.Pitch += 0.1;
+                double xA = 0, yA = 0, xB = 0, yB = 0;
+                bool both = old != null && old.Estimate(nodA, out xA, out yA) && old.Estimate(nodB, out xB, out yB);
+                Check("a nod can never count for more than a head can do (it used to throw the pointer to the bottom)", both && old.Limited >= 1 && Math.Abs(yB - yA) <= 0.41,
+                      both ? "a nod of 0.1 moves the answer " + P2(Math.Abs(yB - yA)) + " of the screen's height, not 120%" : "could not read it back");
+                FaceFrame turned = new MadeUpEyes().Face(0, 0.5, 0.5); turned.Yaw += 0.45;
+                Check("with the head turned right away it says nothing rather than guess", !m.Estimate(turned, out xA, out yA), null);
+                FaceFrame wild = new MadeUpEyes().Face(0, 0.5, 0.5); wild.Gx += 1.0; wild.Gy -= 1.0;
+                bool gotWild = m.Estimate(wild, out xA, out yA);
+                Check("eye numbers far outside anything the dots showed give the edge of the screen, not a wild guess", gotWild && Math.Abs(xA) < 3 && Math.Abs(yA) < 3,
+                      "answer " + xA.ToString("0.00", CultureInfo.InvariantCulture) + ", " + yA.ToString("0.00", CultureInfo.InvariantCulture));
             }
             finally { try { File.Delete(tmp); } catch { } }
 
@@ -186,7 +221,7 @@ namespace HandControl
             Check("a long blink clicks where the pointer is, and the pointer does not jump because of it",
                   r.Act.Count("down@") == downs + 1 && r.Act.First("down@") == "down@" + before && r.Head.EyeJumps == 2, r.Act.First("down@") + " (pointer was at " + before + "), jumps " + r.Head.EyeJumps);
             r.Look(0.5, 0.95, 400);
-            r.Who.Blink = 0.9; r.Run(600); r.Who.Blink = -1; r.Run(900);
+            r.Who.Blink = 0.9; r.Run(600); r.Who.Blink = -1; r.Run(1500);
             Check("eyes that read fairly shut just from looking down still count as open again after a blink", !r.Head.EyesClosed && r.Head.EyeJumps >= 3, "eyes shut " + r.Head.EyesClosed + ", jumps " + r.Head.EyeJumps);
             int j0 = r.Head.EyeJumps;
             r.Who.Blink = (c.OpenLevel + r.Cfg.BlinkClose) / 2 + 0.04; r.Look(0.1, 0.1, 1200); r.Who.Blink = -1;
@@ -201,6 +236,63 @@ namespace HandControl
             r.Head.OnPhysicalMouse(r.T); j0 = r.Head.EyeJumps; int mv = r.Act.Moves;
             r.Look(0.1, 0.1, 1200);
             Check("the real mouse turns the eye pointer off too", !r.Head.Awake && r.Head.EyeJumps == j0 && r.Act.Moves == mv, null);
+
+            // ---- aiming for what was meant (the phone-keyboard trick)
+            List<Target> keys = new List<Target>();
+            Target ka = new Target(); ka.R = new RectD(1000, 500, 1100, 600); ka.Key = 11;
+            Target kb = new Target(); kb.R = new RectD(1100, 500, 1200, 600); kb.Key = 12;
+            keys.Add(ka); keys.Add(kb);
+            double ax, ay;
+            Target got = Aim.Pick(keys, 1090, 640, 200, 200, 1.6, null, 0, out ax, out ay);
+            Check("a look just under two keys side by side goes to the nearer one, and to its middle", got == ka && ax == 1050 && ay == 550, "to " + N(ax) + "," + N(ay));
+            got = Aim.Pick(keys, 1108, 640, 200, 200, 1.6, null, 0, out ax, out ay);
+            Check("a little further along it is the other key", got == kb && ax == 1150 && ay == 550, "to " + N(ax) + "," + N(ay));
+            got = Aim.Pick(keys, 3000, 1500, 200, 200, 1.6, null, 0, out ax, out ay);
+            Check("with nothing near enough, no key is chosen and the place is left as it was", got == null && ax == 3000 && ay == 1500, null);
+            Dictionary<int, int> often = new Dictionary<int, int>(); often[12] = 3;
+            got = Aim.Pick(keys, 1090, 640, 200, 200, 1.6, often, 0, out ax, out ay);
+            Check("between two keys that are about as near, the one pressed often before wins", got == kb, null);
+            got = Aim.Pick(keys, 1090, 800, 200, 200, 1.6, null, 100, out ax, out ay);
+            Check("a key that would drag the pointer too far is not chosen", got == null, null);
+            Target inner = new Target(); inner.R = new RectD(1020, 520, 1060, 560); keys.Add(inner);
+            got = Aim.Pick(keys, 1040, 540, 200, 200, 1.6, null, 0, out ax, out ay);
+            Check("a small button inside a bigger thing wins when the look is right on it", got == inner, null);
+            List<Target> rows = new List<Target>();
+            Target row = new Target(); row.R = new RectD(500, 900, 1500, 960); rows.Add(row);
+            got = Aim.Pick(rows, 800, 1000, 200, 200, 1.6, null, 0, out ax, out ay);
+            Check("on a long thing (a typing box, the dock) the pointer comes onto it level with the look", got == row && ax == 800 && ay == 930, "to " + N(ax) + "," + N(ay));
+
+            double lx = 0.7 * 3839, ly = 0.3 * 2159;
+            Target btn = new Target(); btn.R = new RectD(lx - 90, ly - 70, lx + 210, ly + 130); btn.Key = 21;      // its middle is 60 right of and 30 below the look
+            EyeRig a = new EyeRig(m); a.Cfg.BlinkClose = c.NewBlinkClose; a.World.Things.Add(btn);
+            a.Head.Toggle(a.T); a.Look(0.7, 0.3, 1500);
+            Check("resting the eyes near a button puts the pointer on the middle of the button, not on bare screen",
+                  a.Head.EyeSnaps == 1 && a.Head.EyeJumps == 1 && Math.Abs(a.Act.X - (lx + 60)) < 1 && Math.Abs(a.Act.Y - (ly + 30)) < 1, "pointer " + Pt(a.Act) + ", button middle " + N(lx + 60) + "," + N(ly + 30));
+            double a0 = a.Act.X;
+            for (int i = 0; i < 12; i++) { a.Who.NoseX += 0.0003; a.Run(Step); }
+            a.Run(800);
+            Check("the head can then step off the button, and the same look does not pull the pointer back", a.Act.X - a0 > 15 && a.Head.EyeJumps == 1, "moved " + Math.Round(a.Act.X - a0) + " px, jumps " + a.Head.EyeJumps);
+            EyeRig slow = new EyeRig(m); slow.Cfg.BlinkClose = c.NewBlinkClose; slow.World.Things.Add(btn); slow.World.Late = 2;
+            slow.Head.Toggle(slow.T); slow.Look(0.7, 0.3, 1500);
+            Check("when Windows is slow to say what is there, the pointer waits a moment and still lands on the button", slow.Head.EyeSnaps == 1 && Math.Abs(slow.Act.X - (lx + 60)) < 1, "pointer " + Pt(slow.Act));
+            EyeRig never = new EyeRig(m); never.Cfg.BlinkClose = c.NewBlinkClose; never.World.Things.Add(btn); never.World.Late = 1000000;
+            never.Head.Toggle(never.T); never.Look(0.7, 0.3, 2500);
+            Check("when Windows never answers, the pointer goes to the look itself after a short wait", never.Head.EyeJumps == 1 && never.Head.EyeSnaps == 0 && never.Off(0.7, 0.3) < 200, "pointer " + Pt(never.Act) + ", jumps " + never.Head.EyeJumps);
+            EyeRig plain = new EyeRig(m); plain.Cfg.BlinkClose = c.NewBlinkClose; plain.Cfg.EyeSnap = false; plain.World.Things.Add(btn);
+            plain.Head.Toggle(plain.T); plain.Look(0.7, 0.3, 1500);
+            Check("with EyeSnap off the pointer goes to the look itself and Windows is not asked", plain.Head.EyeJumps == 1 && plain.Head.EyeSnaps == 0 && plain.World.Asked == 0, "asked " + plain.World.Asked);
+
+            int fixes;
+            double went = PressBeside(m, c.NewBlinkClose, 30, false, true, false, out fixes);
+            Check("a blink-click that lands just beside a button presses the button", Math.Abs(went - 90) < 0.01 && fixes == 1, "press landed " + N(went) + " px along (button middle is 90), moved " + fixes + " time");
+            went = PressBeside(m, c.NewBlinkClose, 30, true, true, false, out fixes);
+            Check("on text the press stays exactly where the pointer is", went == 0 && fixes == 0, N(went) + " px");
+            went = PressBeside(m, c.NewBlinkClose, 30, false, true, true, out fixes);
+            Check("on a button already, the press stays on it even with another one close by", went == 0 && fixes == 0, N(went) + " px");
+            went = PressBeside(m, c.NewBlinkClose, 200, false, true, false, out fixes);
+            Check("a button further off than the reach does not attract the press", went == 0 && fixes == 0, N(went) + " px");
+            went = PressBeside(m, c.NewBlinkClose, 30, false, false, false, out fixes);
+            Check("with ClickSnap off the press stays where the pointer is", went == 0 && fixes == 0, N(went) + " px");
 
             // ---- when the calibration cannot finish
             MadeUpEyes gone = new MadeUpEyes(); gone.Present = false;

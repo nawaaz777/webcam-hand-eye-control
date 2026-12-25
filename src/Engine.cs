@@ -55,6 +55,9 @@ namespace HandControl
         void NotchClose(double backX, double backY, bool haveBack);
         void NotchTab(int dir);
         void NotchPlayPause();
+        // What can be pressed around a place (Targets.cs). Answers with what is known - maybe null, maybe
+        // about another place - and has the place looked at afresh; waitMs > 0 waits that long for it.
+        TargetSet TargetsNear(double x, double y, double reachX, double reachY, double now, int waitMs);
     }
 
     // "One Euro" smoothing: steady when the hand is still, quick when it moves.
