@@ -13,9 +13,17 @@ namespace HandControl
         static readonly object gate = new object();
         public static string ErrorFile;
 
+        // Hand Control stays on for weeks and writes about two lines a second (18 MB a day). So the log is
+        // kept to two files of at most 10 MB each: when last-run.log is full it becomes last-run.old.log
+        // (the one before that is thrown away) and a new one is started. About a day of history, 20 MB at most.
+        const long MaxChars = 10L * 1024 * 1024;
+        static long written;
+        static string startedAt = "";
+
         public static void Start(string path)
         {
-            file = path;
+            file = path; written = 0;
+            startedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             try { File.WriteAllText(path, "", Encoding.UTF8); } catch { file = null; }
         }
 
@@ -27,8 +35,26 @@ namespace HandControl
             if (file == null) return;
             lock (gate)
             {
-                try { File.AppendAllText(file, DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + s + "\r\n", Encoding.UTF8); } catch { }
+                try
+                {
+                    if (written > MaxChars) Roll();
+                    string line = DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + s + "\r\n";
+                    File.AppendAllText(file, line, Encoding.UTF8);
+                    written += line.Length;
+                }
+                catch { }
             }
+        }
+
+        static void Roll()
+        {
+            written = 0;
+            string old = Path.Combine(Path.GetDirectoryName(file), Path.GetFileNameWithoutExtension(file) + ".old.log");
+            try { if (File.Exists(old)) File.Delete(old); File.Move(file, old); }
+            catch { try { File.WriteAllText(file, "", Encoding.UTF8); } catch { } }      // could not keep the old one: start again all the same
+            string note = DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " LOG continued on " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) +
+                          "; this run started " + startedAt + "; earlier lines are in " + Path.GetFileName(old) + "\r\n";
+            try { File.AppendAllText(file, note, Encoding.UTF8); written = note.Length; } catch { }
         }
 
         public static void Error(string where, Exception ex)
@@ -54,7 +80,7 @@ namespace HandControl
         public bool Mirror = true;
         public bool ShowPreviewAtStart = true;
         public bool Marker = true;
-        public string MarkerCorner = "topleft"; // topleft, topright, bottomleft, bottomright
+        public string MarkerCorner = "bottomleft"; // topleft, topright, bottomleft, bottomright
 
         public double ActiveLeft = 0.20, ActiveRight = 0.80, ActiveTop = 0.15, ActiveBottom = 0.60;
         public double Smoothing = 1.0;          // bigger = steadier but slower pointer

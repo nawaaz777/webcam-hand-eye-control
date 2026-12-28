@@ -8,5 +8,9 @@ error.log
 *.log
 browser-data/
 
+# Local backups made while working on the app
+src/old/
+*.bak
+
 # Sample photos used only by the developer check (--test-images); not ours to republish
 web/test/

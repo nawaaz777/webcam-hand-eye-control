@@ -29,7 +29,7 @@ Files from Google and Microsoft that are included here are listed in `THIRD-PART
 ## Start, pause, quit
 
 - **Start:** double-click `HandControl.exe` in this folder. A small window shows what the camera
-  sees, and a marker appears in the top-left corner of the screen.
+  sees, and a marker appears in a corner of the screen (bottom left since 26 December 2026).
 - **Pause / resume:** `Ctrl + Alt + H`, or click the hand icon near the clock (the tray), or the
   Pause button in the camera window. While paused the camera is switched off (its light goes out).
 - **Quit:** right-click the tray icon > Quit Hand Control.
@@ -48,7 +48,7 @@ It does not start by itself when you sign in. You start it when you want it.
 - **Typing:** while you type, hand control waits (about a second after the last key).
 - **No hand in view for 4 seconds:** it goes to sleep and does nothing until it sees an open hand.
 
-## The marker (top-left corner)
+## The marker (bottom-left corner)
 
 | Marker | Meaning |
 |---|---|
@@ -226,7 +226,7 @@ Control and start it again.
 | `Camera` | Part of a camera's name, for example `Brio`. Empty = automatic: an external webcam if one is plugged in, otherwise the laptop's own. It switches by itself when a webcam is plugged in or pulled out. Also in the tray menu. |
 | `Mirror` | `on` = the picture is like a mirror (move right, pointer goes right). |
 | `ShowPreviewAtStart` | Show the camera window when starting. |
-| `Marker`, `MarkerCorner` | The corner marker: `on`/`off`, and `topleft`, `topright`, `bottomleft` or `bottomright`. |
+| `Marker`, `MarkerCorner` | The corner marker: `on`/`off`, and `topleft`, `topright`, `bottomleft` or `bottomright` (now `bottomleft`). In a bottom corner it sits level with Our Dock; if the Windows taskbar is on screen it sits just above that instead. |
 | `ActiveLeft/Right/Top/Bottom` | The blue box, as parts of the picture (0 to 1). A smaller box = less arm movement, less precise. |
 | `Smoothing` | 1 = normal. Higher = steadier but slower pointer. |
 | `PinchClose`, `PinchOpen` | How close thumb and finger must come to click (0.26) and how far apart to let go (0.40). If clicks do not register, raise `PinchClose` a little (0.30); if it clicks by itself, lower it (0.22). The camera window shows the live numbers. |
@@ -337,7 +337,7 @@ finger") help: they should drop below 0.26 when you pinch and rise above 0.40 wh
 
 ## Problems
 
-- **"Camera problem"**: another app is using the camera (a video call, the Camera app), or Windows
+- **"Camera problem"**: since 26 December 2026 Hand Control keeps trying by itself (every 3 seconds, then every 10) and carries on as soon as the camera is free, so no restart is needed. The cause is usually that another app is using the camera (a video call, the Camera app), or Windows
   is blocking it: Settings > Privacy > Camera > "Allow desktop apps to access your camera" must be on.
 - **Wrong camera**: tray icon > Camera, pick the other one.
 - **Pointer jitters**: more light on your hand, or set `Smoothing=1.5`.
@@ -349,7 +349,7 @@ finger") help: they should drop below 0.26 when you pinch and rise above 0.40 wh
 - **"Calibration didn't finish"**: your face was out of view or your eyes were hidden (glasses glare, looking down) for too many dots.
 - **Blinks do not click**: calibrate again and keep both eyes shut until the sound, or lower `BlinkClose` by hand. **It clicks when you blink normally**: raise `BlinkClickMs` (550).
 - **The head pointer turns on while you talk**: raise `MouthOpen` (0.7) or set `HeadWake=off`.
-- `last-run.log` in this folder is a record of the latest run: which camera, what the calibration measured, when the
+- `last-run.log` in this folder (kept to 10 MB; the part before that is in `last-run.old.log`, about a day in all) is a record of the latest run: which camera, what the calibration measured, when the
   pointer was taken over. Words and numbers only, never pictures; it is replaced at each start.
 - `error.log` appears in this folder if something inside the app goes wrong. `HandControl.exe --log C:\some\file.txt`
   writes what it does (numbers and words only, never pictures).

@@ -76,9 +76,25 @@ namespace HandControl
                 int w = bmp.Width - 2 * pad, h = bmp.Height - 2 * pad;
                 int x = scr.Left + m, y = scr.Top + m;
                 if (corner.Contains("right")) x = scr.Right - m - w;
-                if (corner.Contains("bottom")) y = scr.Bottom - (int)Math.Round(64 * scale) - h;
+                if (corner.Contains("bottom")) y = scr.Bottom - (int)Math.Round(BottomGap(scr) * scale) - h;
                 Push(bmp, x - pad, y - pad);
             }
+        }
+
+        // How far above the bottom edge a bottom-corner marker sits. With the Windows taskbar on screen it
+        // stays clear of it. With the taskbar away (Our Dock takes it off screen) it sits in the corner
+        // itself, level with the dock.
+        static double BottomGap(Rectangle scr)
+        {
+            try
+            {
+                IntPtr bar = Native.FindWindow("Shell_TrayWnd", null);
+                Native.RECT r;
+                if (bar != IntPtr.Zero && Native.IsWindowVisible(bar) && Native.GetWindowRect(bar, out r)
+                    && r.Top < scr.Bottom - 4 && r.Top > scr.Top + scr.Height / 2) return 64;
+            }
+            catch { }
+            return 25;      // puts the marker's middle on the middle of the dock's bar
         }
 
         void Push(Bitmap bmp, int x, int y)

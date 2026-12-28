@@ -156,8 +156,16 @@ async function ensureModel() {
   await loading;
 }
 
+// Getting the camera back by itself. Windows needs a moment to let go of a camera that was only just
+// closed (opening it again at once fails as "busy"), and a video call, another app or a loose plug can
+// take the camera away for a while. So: wait before reopening, and after any failure keep trying until
+// it works, without anyone having to restart Hand Control.
+const REOPEN_WAIT_MS = 1500;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let lastStopAt = -1e9, starting = false, retryTimer = 0, retryCount = 0, lastErrorText = '';
+
 function stopCamera() {
-  if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; }
+  if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null; lastStopAt = performance.now(); }
   video.srcObject = null;
   running = false;
   ticker.postMessage(0);
@@ -236,21 +244,44 @@ function explain(e) {
 
 async function run(on) {
   wantRun = on;
-  if (!on) { stopCamera(); post('cam|off'); drawIdle(); return; }
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = 0; }
+  if (!on) { retryCount = 0; lastErrorText = ''; stopCamera(); post('cam|off'); drawIdle(); return; }
+  if (starting) return;                                  // one start at a time; it looks at wantRun again when it ends
+  starting = true;
   try {
-    post('cam|starting');
+    if (retryCount === 0) post('cam|starting');
     await ensureModel();
     if (!wantRun) return;
-    if (!stream) await startCamera();
+    if (!stream) {
+      const wait = REOPEN_WAIT_MS - (performance.now() - lastStopAt);
+      if (wait > 0) await sleep(wait);
+      if (!wantRun) return;
+      await startCamera();
+    }
     if (!wantRun) { stopCamera(); return; }
     running = true;
     lastVideoTime = -1;
     ticker.postMessage(rate || cfg.fps);
+    if (retryCount > 0) post('e|camera is back after ' + retryCount + (retryCount === 1 ? ' failed try' : ' failed tries'));
+    retryCount = 0; lastErrorText = '';
   } catch (e) {
     stopCamera();
-    post('cam|error|' + explain(e).replace(/\|/g, ' '));
-    hud.state = 'error'; hud.detail = explain(e);
-    drawIdle();
+    const text = explain(e), name = e && e.name ? e.name : '';
+    // A first "busy" is often over within seconds, so it is only reported if the next try fails too.
+    // After that the reason is reported once (again if it changes) and the tries carry on quietly.
+    if (text !== lastErrorText && (retryCount >= 1 || name !== 'NotReadableError')) {
+      lastErrorText = text;
+      post('cam|error|' + text.replace(/\|/g, ' '));
+      hud.state = 'error'; hud.detail = text;
+      drawIdle();
+    }
+    retryCount++;
+    const again = name === 'NotAllowedError' ? 15000 : retryCount <= 20 ? 3000 : 10000;
+    if (wantRun) retryTimer = setTimeout(() => { retryTimer = 0; if (wantRun && !running) run(true); }, again);
+  } finally {
+    starting = false;
+    // asked to run again while this start was giving up (off and on in quick succession): start afresh
+    if (wantRun && !running && !retryTimer) retryTimer = setTimeout(() => { retryTimer = 0; if (wantRun && !running) run(true); }, 300);
   }
 }
 
